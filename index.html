@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HELL TRACK: 극한의 기차 & 십자폭탄 회피</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #09090b;
+            color: #f4f4f5;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+        .title-font {
+            font-family: 'Black Han Sans', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 460px;
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: 64vh;
+            box-shadow: 0 0 40px rgba(239, 68, 68, 0.25);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1rem;
+            background: #18181b;
+        }
+        /* 360도 가상 아날로그 조이스틱 스타일 */
+        #joystick-base {
+            position: relative;
+            width: 112px;
+            height: 112px;
+            border-radius: 9999px;
+            background: radial-gradient(circle at center, #27272a 0%, #18181b 75%, #09090b 100%);
+            border: 2px solid #3f3f46;
+            box-shadow: inset 0 0 18px rgba(0,0,0,0.8), 0 6px 16px rgba(0,0,0,0.6);
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 46px;
+            height: 46px;
+            margin-top: -23px;
+            margin-left: -23px;
+            border-radius: 9999px;
+            background: linear-gradient(145deg, #ef4444, #b91c1c);
+            border: 2px solid #fca5a5;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.5);
+            pointer-events: none;
+            transition: transform 0.05s ease-out;
+        }
+        @keyframes pulse-danger {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .danger-blink {
+            animation: pulse-danger 0.4s infinite;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between h-[100dvh] p-2.5 sm:p-4 bg-zinc-950 overflow-hidden">
+
+    <!-- 상단 HUD 영역 -->
+    <header class="w-full max-w-[460px] shrink-0 flex items-center justify-between bg-zinc-900/90 border border-zinc-800 px-3.5 py-2 rounded-2xl shadow-lg">
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">SURVIVAL TIME</div>
+            <div id="hud-time" class="text-lg sm:text-2xl font-black text-white tabular-nums">00.00s</div>
+        </div>
+        <div class="text-center">
+            <div id="hud-phase-badge" class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-black tracking-wide bg-red-500/20 text-red-400 border border-red-500/40">
+                PHASE 1: 양방향 선로
+            </div>
+            <div id="hud-speed" class="text-[11px] text-zinc-400 mt-0.5 font-semibold">열차 속도: 1.0x</div>
+        </div>
+        <div class="flex items-center gap-2">
+            <div class="text-right">
+                <div class="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">BEST</div>
+                <div id="hud-best" class="text-base sm:text-xl font-bold text-amber-400 tabular-nums">00.00s</div>
+            </div>
+            <button id="dev-btn" class="px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[10px] font-black text-zinc-400 tracking-wider transition cursor-pointer" title="개발자 모드">
+                DEV
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 게임 캔버스 컨테이너 -->
+    <main id="game-container" class="my-1.5 flex items-center justify-center rounded-2xl border-2 border-zinc-800 overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 개발자 모드 비밀번호 모달 -->
+        <div id="dev-modal" class="hidden absolute inset-0 bg-zinc-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center z-20">
+            <div class="w-full max-w-[260px] bg-zinc-900 border border-amber-500/40 rounded-2xl p-4 shadow-2xl">
+                <div class="text-xs font-black text-amber-400 tracking-widest mb-1">DEVELOPER ACCESS</div>
+                <p class="text-xs text-zinc-400 mb-3">비밀번호 4자리를 입력하세요</p>
+                <input id="dev-pass-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
+                    class="w-full text-center text-xl font-black tracking-[0.5em] py-2 px-3 rounded-xl bg-zinc-950 border border-zinc-700 text-white focus:outline-none focus:border-amber-400 mb-2" />
+                <div id="dev-error-msg" class="text-[11px] text-red-400 font-bold h-4 mb-2"></div>
+                <div class="flex gap-2">
+                    <button id="dev-cancel-btn" class="flex-1 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold cursor-pointer">
+                        취소
+                    </button>
+                    <button id="dev-confirm-btn" class="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black cursor-pointer">
+                        확인
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 시작 / 게임오버 오버레이 모달 -->
+        <div id="overlay" class="absolute inset-0 bg-zinc-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center z-10 overflow-y-auto">
+            <div class="inline-block px-3 py-1 mb-1.5 rounded-full bg-red-600/20 border border-red-500/50 text-red-400 text-[11px] font-extrabold tracking-widest">
+                EXTREME DIFFICULTY
+            </div>
+            <h1 id="overlay-title" class="title-font text-3xl sm:text-5xl text-white tracking-wider mb-2 drop-shadow-[0_2px_10px_rgba(239,68,68,0.8)]">
+                HELL TRACK
+            </h1>
+            <p id="overlay-desc" class="text-zinc-300 text-xs sm:text-sm leading-relaxed mb-4 max-w-xs">
+                • <b>[20초]</b> 세로 3선로 위·아래 양방향 기차 회피<br>
+                • <b>[5턴]</b> 4×4 모눈칸 십자(+) 폭탄 4개 (단 1칸 안전지대)<br>
+                • <b>[15초]</b> 가로 3선로 기차 + <b>선로 밖 세로 십자폭탄 2개</b><br>
+                • 기차 속도는 초기화되지 않고 <span class="text-red-400 font-bold">영구적으로 빨라집니다!</span>
+            </p>
+
+            <!-- 게임 오버 결과창 -->
+            <div id="result-box" class="hidden w-full max-w-xs bg-zinc-900 border border-zinc-700 rounded-xl p-3.5 mb-4">
+                <div class="text-xs text-zinc-400">최종 생존 기록</div>
+                <div id="final-score" class="text-2xl sm:text-3xl font-black text-red-400 my-0.5">00.00s</div>
+                <div id="death-reason" class="text-xs text-zinc-300 font-medium">열차에 치였습니다!</div>
+            </div>
+
+            <button id="start-btn" class="w-full max-w-xs py-3 px-6 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-base sm:text-lg tracking-wider shadow-[0_0_25px_rgba(239,68,68,0.6)] active:scale-95 transition cursor-pointer">
+                도전 시작 (START)
+            </button>
+            <div class="mt-2.5 text-[11px] text-zinc-500">
+                하단 360° 원형 조이스틱 드래그 또는 방향키/WASD
+            </div>
+        </div>
+    </main>
+
+    <!-- 하단 360도 원형 아날로그 조이스틱 -->
+    <footer class="w-full max-w-[460px] shrink-0 flex flex-col items-center justify-center py-1">
+        <div id="joystick-base" aria-label="360도 이동 조이스틱">
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-25">
+                <div class="w-16 h-16 rounded-full border border-dashed border-zinc-400"></div>
+            </div>
+            <div id="joystick-knob"></div>
+        </div>
+    </footer>
+
+    <script>
+        // --- 사운드 매니저 (Tone.js 기반 합성 효과음) ---
+        class SoundEffects {
+            constructor() {
+                this.initialized = false;
+                this.synth = null;
+                this.noise = null;
+            }
+            init() {
+                if (this.initialized) return;
+                try {
+                    Tone.start();
+                    this.synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.01, decay: 0.1, sustain: 0.05, release: 0.1 }
+                    }).toDestination();
+                    this.synth.volume.value = -10;
+
+                    this.noise = new Tone.NoiseSynth({
+                        noise: { type: 'brown' },
+                        envelope: { attack: 0.01, decay: 0.35, sustain: 0, release: 0.1 }
+                    }).toDestination();
+                    this.noise.volume.value = -6;
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn("Audio init failed:", e);
+                }
+            }
+            playMove() {
+                if (!this.initialized) return;
+                this.synth.triggerAttackRelease("C5", "32n");
+            }
+            playWarning() {
+                if (!this.initialized) return;
+                this.synth.triggerAttackRelease(["A4", "E5"], "16n");
+            }
+            playBombThrow() {
+                if (!this.initialized) return;
+                this.synth.triggerAttackRelease("G4", "32n");
+            }
+            playExplosion() {
+                if (!this.initialized) return;
+                this.noise.triggerAttackRelease("8n");
+                this.synth.triggerAttackRelease(["C2", "G2"], "8n");
+            }
+            playPhaseChange() {
+                if (!this.initialized) return;
+                this.synth.triggerAttackRelease(["E4", "G4", "B4", "E5"], "8n");
+            }
+            playGameOver() {
+                if (!this.initialized) return;
+                this.synth.triggerAttackRelease(["Eb3", "D3", "Db3", "C3"], "4n");
+            }
+        }
+        const sfx = new SoundEffects();
+
+        // --- DOM 요소 및 캔버스 설정 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('game-container');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+        const resultBox = document.getElementById('result-box');
+        const finalScoreEl = document.getElementById('final-score');
+        const deathReasonEl = document.getElementById('death-reason');
+        const startBtn = document.getElementById('start-btn');
+
+        const hudTime = document.getElementById('hud-time');
+        const hudBest = document.getElementById('hud-best');
+        const hudPhaseBadge = document.getElementById('hud-phase-badge');
+        const hudSpeed = document.getElementById('hud-speed');
+
+        // 개발자 모드 DOM 및 상태
+        const devBtn = document.getElementById('dev-btn');
+        const devModal = document.getElementById('dev-modal');
+        const devPassInput = document.getElementById('dev-pass-input');
+        const devErrorMsg = document.getElementById('dev-error-msg');
+        const devCancelBtn = document.getElementById('dev-cancel-btn');
+        const devConfirmBtn = document.getElementById('dev-confirm-btn');
+
+        let isDevMode = false;
+        let devUnlocked = false;
+
+        let width = 0;
+        let height = 0;
+
+        // --- 게임 상태 및 주요 변수 ---
+        const STATE = {
+            MENU: 'MENU',
+            TRAIN_PHASE: 'TRAIN_PHASE',
+            GRID_PHASE: 'GRID_PHASE',
+            HORIZ_PHASE: 'HORIZ_PHASE',
+            GAMEOVER: 'GAMEOVER'
+        };
+
+        const TRAIN_PHASE_DURATION = 20.0;
+        const BOMBS_PER_PHASE = 5;
+        const HORIZ_PHASE_DURATION = 15.0;
+
+        let gameState = STATE.MENU;
+        let survivalTime = 0;
+        let bestTime = parseFloat(localStorage.getItem('helltrack_best') || '0');
+        hudBest.textContent = bestTime.toFixed(2) + 's';
+
+        let phaseTimer = 0;
+        let cycleCount = 0;
+        let currentSpeedMultiplier = 1.0;
+        let trainSpawnDelayTimer = 0;
+        let lastTimestamp = 0;
+        let screenShake = 0;
+
+        let bannerText = '';
+        let bannerTimer = 0;
+        function showBanner(text, duration = 1.8) {
+            bannerText = text;
+            bannerTimer = duration;
+        }
+
+        // 플레이어 상태 (선로 및 칸 정렬 포함)
+        const player = {
+            x: 0,
+            y: 0,
+            radius: 15,
+            lane: 1,   // 세로 선로 (0, 1, 2)
+            row: 1,    // 가로 선로 (0, 1, 2)
+            gridC: 1,  // 4x4 열 (0..3)
+            gridR: 2   // 4x4 행 (0..3)
+        };
+
+        // 조이스틱 및 키보드 입력 상태
+        const joyInput = { active: false, pointerId: null, x: 0, y: 0 };
+        const keysPressed = {};
+        let discreteStepCooldown = 0;
+
+        // Phase 1: 세로 기차 데이터
+        let trains = [];
+        let trackWarnings = [
+            { time: 0, dir: 1 },
+            { time: 0, dir: 1 },
+            { time: 0, dir: 1 }
+        ];
+        let trainSpawnCooldown = 0;
+
+        // Phase 2: 4x4 십자폭탄 데이터
+        let bombs = [];
+        let plannedBombs = [];
+        let bombWaveState = 'IDLE'; // 'THROWING', 'COUNTDOWN', 'EXPLODING'
+        let bombThrowTimer = 0;
+        let allBombsExplodeTimer = 0;
+        let bombExplosionTimer = 0;
+        let bombWavesCompleted = 0;
+
+        // Phase 3: 가로 기차 + 선로 밖 십자폭탄 2개 데이터
+        let horizTrains = [];
+        let horizWarnings = [
+            { time: 0, dir: 1 },
+            { time: 0, dir: 1 },
+            { time: 0, dir: 1 }
+        ];
+        let horizSpawnCooldown = 0;
+        let outerBombs = [];
+        let outerBombState = 'IDLE';
+        let outerBombTimer = 0;
+        let outerBombCount = 0;
+
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            width = rect.width;
+            height = rect.height;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            player.radius = Math.max(12, Math.min(width, height) * 0.036);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function getHorizTrackBounds() {
+            const topMargin = height * 0.21;
+            const trackAreaH = height * 0.58;
+            const rowH = trackAreaH / 3;
+            return { topMargin, trackAreaH, rowH };
+        }
+
+        // --- 게임 시작 및 초기화 ---
+        function startGame() {
+            sfx.init();
+            resizeCanvas();
+
+            survivalTime = 0;
+            phaseTimer = 0;
+            cycleCount = 0;
+            currentSpeedMultiplier = 1.0;
+            trainSpawnDelayTimer = 1.2;
+            screenShake = 0;
+            discreteStepCooldown = 0;
+
+            player.lane = 1;
+            player.row = 1;
+            player.gridC = 1;
+            player.gridR = 2;
+            player.x = width / 2;
+            player.y = height * 0.55;
+
+            trains = [];
+            trackWarnings = [{ time: 0, dir: 1 }, { time: 0, dir: 1 }, { time: 0, dir: 1 }];
+            trainSpawnCooldown = 0.2;
+
+            bombs = [];
+            plannedBombs = [];
+            bombWavesCompleted = 0;
+
+            horizTrains = [];
+            horizWarnings = [{ time: 0, dir: 1 }, { time: 0, dir: 1 }, { time: 0, dir: 1 }];
+            outerBombs = [];
+
+            gameState = STATE.TRAIN_PHASE;
+            overlay.classList.add('hidden');
+            resultBox.classList.add('hidden');
+            overlayDesc.classList.remove('hidden');
+
+            showBanner("PHASE 1: 양방향 세로 선로 생존 (20초)", 1.8);
+            updateHUD();
+        }
+
+        // --- 페이즈 전환 함수 ---
+        function switchToGridPhase() {
+            gameState = STATE.GRID_PHASE;
+            phaseTimer = 0;
+            trains = [];
+            bombWavesCompleted = 0;
+
+            player.gridC = Math.max(0, Math.min(3, Math.floor((player.x / width) * 4)));
+            player.gridR = Math.max(0, Math.min(3, Math.floor((player.y / height) * 4)));
+
+            sfx.playPhaseChange();
+            showBanner("PHASE 2: 4×4 십자(+) 폭탄 5턴! 안전지대 1칸을 찾아라!", 2.0);
+            startNextBombWave();
+        }
+
+        function switchToHorizPhase() {
+            gameState = STATE.HORIZ_PHASE;
+            phaseTimer = 0;
+            bombs = [];
+            plannedBombs = [];
+            horizTrains = [];
+            horizWarnings = [{ time: 0, dir: 1 }, { time: 0, dir: 1 }, { time: 0, dir: 1 }];
+            horizSpawnCooldown = 0.2;
+            trainSpawnDelayTimer = 2.0;
+
+            player.row = 1;
+            player.x = width / 2;
+
+            sfx.playPhaseChange();
+            showBanner("PHASE 3: 가로 선로 + 외부 십자폭탄 2개 (15초)", 2.0);
+            startOuterBombWave();
+        }
+
+        function switchToTrainPhase() {
+            cycleCount++;
+            gameState = STATE.TRAIN_PHASE;
+            phaseTimer = 0;
+            horizTrains = [];
+            outerBombs = [];
+            trains = [];
+            trackWarnings = [{ time: 0, dir: 1 }, { time: 0, dir: 1 }, { time: 0, dir: 1 }];
+            trainSpawnCooldown = 0.2;
+            trainSpawnDelayTimer = 2.0;
+
+            player.lane = 1;
+            player.y = height * 0.55;
+
+            sfx.playPhaseChange();
+            showBanner(`CYCLE ${cycleCount + 1}: 2초 후 더 빨라진 양방향 기차 출현!`, 2.0);
+        }
+
+        // --- Phase 1: 세로 기차 스폰 ---
+        function spawnTrainWave() {
+            const safeLane = Math.floor(Math.random() * 3);
+            const activeLanes = [];
+            for (let i = 0; i < 3; i++) {
+                if (i !== safeLane) activeLanes.push(i);
+            }
+            if (Math.random() < 0.35) {
+                activeLanes.splice(Math.floor(Math.random() * activeLanes.length), 1);
+            }
+
+            const warnTime = Math.max(0.32, 0.65 - (currentSpeedMultiplier - 1) * 0.14);
+            const baseSpeed = height * 1.18 * currentSpeedMultiplier;
+
+            activeLanes.forEach(lane => {
+                const dir = Math.random() < 0.5 ? 1 : -1;
+                trackWarnings[lane] = { time: warnTime, dir };
+                const trainLen = height * (0.34 + Math.random() * 0.14);
+                const offsetDist = baseSpeed * warnTime;
+                const startY = dir === 1 ? (-trainLen - offsetDist) : (height + offsetDist);
+
+                trains.push({
+                    lane,
+                    dir,
+                    y: startY,
+                    length: trainLen,
+                    speed: baseSpeed * (0.96 + Math.random() * 0.1)
+                });
+            });
+
+            sfx.playWarning();
+            trainSpawnCooldown = Math.max(0.55, 1.25 / Math.sqrt(currentSpeedMultiplier));
+        }
+
+        // --- Phase 2: 4x4 십자폭탄 4개 생성 (안전지대 1칸 보장) ---
+        function generateSolvableBombs() {
+            for (let attempt = 0; attempt < 150; attempt++) {
+                // 플레이어 현재 위치에서 1~2칸 이내의 도달 가능한 안전지대 선정
+                const candidates = [];
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        const dist = Math.abs(r - player.gridR) + Math.abs(c - player.gridC);
+                        if (dist <= 2) candidates.push({ r, c });
+                    }
+                }
+                const safe = candidates[Math.floor(Math.random() * candidates.length)];
+
+                // 안전지대와 행/열이 겹치지 않는 3x3 영역에서 4개 좌표 선택
+                const validCells = [];
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        if (r !== safe.r && c !== safe.c) {
+                            validCells.push({ r, c });
+                        }
+                    }
+                }
+
+                // 셔플 후 4개 추출
+                for (let i = validCells.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [validCells[i], validCells[j]] = [validCells[j], validCells[i]];
+                }
+                const picked = validCells.slice(0, 4);
+
+                // 전체 16칸 중 안전한 칸이 정확히 1칸뿐인지 검증
+                let safeCount = 0;
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        if (!picked.some(b => b.r === r || b.c === c)) {
+                            safeCount++;
+                        }
+                    }
+                }
+                if (safeCount === 1) return picked;
+            }
+
+            // 폴백: (safeR, safeC)만 남기는 확정 패턴
+            const sr = (player.gridR + 1) % 4;
+            const sc = (player.gridC + 1) % 4;
+            const rows = [0, 1, 2, 3].filter(r => r !== sr);
+            const cols = [0, 1, 2, 3].filter(c => c !== sc);
+            return [
+                { r: rows[0], c: cols[0] },
+                { r: rows[1], c: cols[1] },
+                { r: rows[2], c: cols[2] },
+                { r: rows[0], c: cols[2] }
+            ];
+        }
+
+        function startNextBombWave() {
+            bombs = [];
+            plannedBombs = generateSolvableBombs();
+            bombWaveState = 'THROWING';
+            bombThrowTimer = 0.25;
+        }
+
+        // --- Phase 3: 가로 기차 & 선로 밖 십자폭탄 2개 ---
+        function spawnHorizTrainWave() {
+            const safeRow = Math.floor(Math.random() * 3);
+            const activeRows = [];
+            for (let i = 0; i < 3; i++) {
+                if (i !== safeRow) activeRows.push(i);
+            }
+            if (Math.random() < 0.35) {
+                activeRows.splice(Math.floor(Math.random() * activeRows.length), 1);
+            }
+
+            const warnTime = Math.max(0.32, 0.65 - (currentSpeedMultiplier - 1) * 0.14);
+            const baseSpeed = width * 1.25 * currentSpeedMultiplier;
+
+            activeRows.forEach(row => {
+                const dir = Math.random() < 0.5 ? 1 : -1;
+                horizWarnings[row] = { time: warnTime, dir };
+                const trainLen = width * (0.36 + Math.random() * 0.14);
+                const offsetDist = baseSpeed * warnTime;
+                const startX = dir === 1 ? (-trainLen - offsetDist) : (width + offsetDist);
+
+                horizTrains.push({
+                    row,
+                    dir,
+                    x: startX,
+                    length: trainLen,
+                    speed: baseSpeed * (0.96 + Math.random() * 0.1)
+                });
+            });
+
+            sfx.playWarning();
+            horizSpawnCooldown = Math.max(0.6, 1.35 / Math.sqrt(currentSpeedMultiplier));
+        }
+
+        function startOuterBombWave() {
+            outerBombs = [];
+            outerBombCount = 0;
+            outerBombState = 'THROWING';
+            outerBombTimer = 0.25;
+        }
+
+        function spawnOneOuterBomb(index) {
+            const { topMargin, trackAreaH } = getHorizTrackBounds();
+            // 하나는 상단 선로 밖, 다른 하나는 하단 선로 밖 배치
+            const isTop = index === 0 ? (Math.random() < 0.5) : (outerBombs[0].y > height / 2);
+            const y = isTop ? (topMargin * 0.5) : (topMargin + trackAreaH + topMargin * 0.5);
+
+            // 서로 다른 X 위치에 배치 (최소 70px 이상 간격 유지)
+            let x = width * (0.18 + Math.random() * 0.64);
+            if (outerBombs.length > 0 && Math.abs(x - outerBombs[0].x) < 75) {
+                x = outerBombs[0].x < width / 2 ? Math.min(width * 0.84, outerBombs[0].x + 110) : Math.max(width * 0.16, outerBombs[0].x - 110);
+            }
+
+            outerBombs.push({ x, y, dropAnim: 0 });
+            sfx.playBombThrow();
+        }
+
+        function triggerGameOver(reason) {
+            if (isDevMode) return;
+            gameState = STATE.GAMEOVER;
+            screenShake = 14;
+            sfx.playGameOver();
+
+            if (survivalTime > bestTime) {
+                bestTime = survivalTime;
+                localStorage.setItem('helltrack_best', bestTime.toFixed(2));
+                hudBest.textContent = bestTime.toFixed(2) + 's';
+            }
+
+            overlayTitle.textContent = "GAME OVER";
+            overlayDesc.classList.add('hidden');
+            resultBox.classList.remove('hidden');
+            finalScoreEl.textContent = survivalTime.toFixed(2) + 's';
+            deathReasonEl.textContent = reason;
+            startBtn.textContent = "다시 도전 (RETRY)";
+            overlay.classList.remove('hidden');
+        }
+
+        function updateHUD() {
+            hudTime.textContent = survivalTime.toFixed(2) + 's';
+            hudSpeed.textContent = `열차 속도: ${currentSpeedMultiplier.toFixed(2)}x`;
+
+            if (gameState === STATE.TRAIN_PHASE) {
+                const rem = Math.max(0, TRAIN_PHASE_DURATION - phaseTimer).toFixed(1);
+                hudPhaseBadge.textContent = `PHASE 1: 양방향 선로 (${rem}s)`;
+                hudPhaseBadge.className = "px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-black tracking-wide bg-red-500/20 text-red-400 border border-red-500/40";
+            } else if (gameState === STATE.GRID_PHASE) {
+                hudPhaseBadge.textContent = `PHASE 2: 십자폭탄 (${bombWavesCompleted + 1}/${BOMBS_PER_PHASE}턴)`;
+                hudPhaseBadge.className = "px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-black tracking-wide bg-amber-500/20 text-amber-400 border border-amber-500/40";
+            } else if (gameState === STATE.HORIZ_PHASE) {
+                const rem = Math.max(0, HORIZ_PHASE_DURATION - phaseTimer).toFixed(1);
+                hudPhaseBadge.textContent = `PHASE 3: 가로선로+외부폭탄 (${rem}s)`;
+                hudPhaseBadge.className = "px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-black tracking-wide bg-purple-500/20 text-purple-400 border border-purple-500/40";
+            }
+        }
+
+        // --- 입력 벡터 계산 및 플레이어 이동 (사각지대 없는 선로/격자 정렬) ---
+        function getInputVector() {
+            let vx = 0, vy = 0;
+            if (joyInput.active) {
+                vx = joyInput.x;
+                vy = joyInput.y;
+            }
+            if (keysPressed['ArrowLeft'] || keysPressed['KeyA']) vx -= 1;
+            if (keysPressed['ArrowRight'] || keysPressed['KeyD']) vx += 1;
+            if (keysPressed['ArrowUp'] || keysPressed['KeyW']) vy -= 1;
+            if (keysPressed['ArrowDown'] || keysPressed['KeyS']) vy += 1;
+            return { vx, vy };
+        }
+
+        function updatePlayerMovement(dt) {
+            const { vx, vy } = getInputVector();
+            if (discreteStepCooldown > 0) discreteStepCooldown -= dt;
+
+            if (gameState === STATE.TRAIN_PHASE) {
+                // 좌우: 3개 선로 중앙으로만 정확히 전환 (사각지대 방지)
+                if (discreteStepCooldown <= 0 && Math.abs(vx) > 0.45) {
+                    const nextLane = Math.max(0, Math.min(2, player.lane + (vx > 0 ? 1 : -1)));
+                    if (nextLane !== player.lane) {
+                        player.lane = nextLane;
+                        sfx.playMove();
+                        discreteStepCooldown = 0.16;
+                    }
+                }
+                const laneW = width / 3;
+                const targetX = laneW * player.lane + laneW / 2;
+                player.x += (targetX - player.x) * Math.min(1, dt * 28);
+
+                // 상하: 선로 내부에서 부드럽게 이동
+                if (Math.abs(vy) > 0.15) {
+                    player.y += vy * height * 0.78 * dt;
+                }
+                player.y = Math.max(player.radius + 14, Math.min(height - player.radius - 14, player.y));
+
+            } else if (gameState === STATE.HORIZ_PHASE) {
+                // 상하: 가로 3개 선로 중앙으로만 정확히 전환
+                if (discreteStepCooldown <= 0 && Math.abs(vy) > 0.45) {
+                    const nextRow = Math.max(0, Math.min(2, player.row + (vy > 0 ? 1 : -1)));
+                    if (nextRow !== player.row) {
+                        player.row = nextRow;
+                        sfx.playMove();
+                        discreteStepCooldown = 0.16;
+                    }
+                }
+                const { topMargin, rowH } = getHorizTrackBounds();
+                const targetY = topMargin + rowH * player.row + rowH / 2;
+                player.y += (targetY - player.y) * Math.min(1, dt * 28);
+
+                // 좌우: 선로 내부에서 부드럽게 이동
+                if (Math.abs(vx) > 0.15) {
+                    player.x += vx * width * 0.82 * dt;
+                }
+                player.x = Math.max(player.radius + 14, Math.min(width - player.radius - 14, player.x));
+
+            } else if (gameState === STATE.GRID_PHASE) {
+                // 4x4 모눈칸: 360도 방향(상하좌우 및 대각선)으로 각 칸의 정중앙으로 이동
+                if (discreteStepCooldown <= 0 && (Math.abs(vx) > 0.45 || Math.abs(vy) > 0.45)) {
+                    let dc = 0, dr = 0;
+                    if (Math.abs(vx) > 0.45) dc = vx > 0 ? 1 : -1;
+                    if (Math.abs(vy) > 0.45) dr = vy > 0 ? 1 : -1;
+
+                    const nextC = Math.max(0, Math.min(3, player.gridC + dc));
+                    const nextR = Math.max(0, Math.min(3, player.gridR + dr));
+                    if (nextC !== player.gridC || nextR !== player.gridR) {
+                        player.gridC = nextC;
+                        player.gridR = nextR;
+                        sfx.playMove();
+                        discreteStepCooldown = 0.16;
+                    }
+                }
+                const cellW = width / 4;
+                const cellH = height / 4;
+                const targetX = cellW * player.gridC + cellW / 2;
+                const targetY = cellH * player.gridR + cellH / 2;
+                player.x += (targetX - player.x) * Math.min(1, dt * 30);
+                player.y += (targetY - player.y) * Math.min(1, dt * 30);
+            }
+        }
+
+        // --- 메인 업데이트 루프 ---
+        function update(dt) {
+            if (gameState === STATE.MENU || gameState === STATE.GAMEOVER) return;
+
+            survivalTime += dt;
+            phaseTimer += dt;
+            // 기차 속도는 초기화되지 않고 영구적으로 누적 증가
+            currentSpeedMultiplier += dt * 0.022;
+
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 35);
+            if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
+
+            updatePlayerMovement(dt);
+
+            if (gameState === STATE.TRAIN_PHASE) {
+                if (phaseTimer >= TRAIN_PHASE_DURATION) {
+                    switchToGridPhase();
+                    return;
+                }
+
+                for (let i = 0; i < 3; i++) {
+                    if (trackWarnings[i].time > 0) {
+                        trackWarnings[i].time = Math.max(0, trackWarnings[i].time - dt);
+                    }
+                }
+
+                if (trainSpawnDelayTimer > 0) {
+                    trainSpawnDelayTimer -= dt;
+                } else {
+                    trainSpawnCooldown -= dt;
+                    if (trainSpawnCooldown <= 0) {
+                        spawnTrainWave();
+                    }
+                }
+
+                const laneW = width / 3;
+                for (let i = trains.length - 1; i >= 0; i--) {
+                    const t = trains[i];
+                    t.y += t.dir * t.speed * dt;
+
+                    // 충돌 판정
+                    const tx = laneW * t.lane + laneW * 0.14;
+                    const tw = laneW * 0.72;
+                    const hitX = player.x + player.radius * 0.65 > tx && player.x - player.radius * 0.65 < tx + tw;
+                    const hitY = player.y + player.radius * 0.65 > t.y && player.y - player.radius * 0.65 < t.y + t.length;
+
+                    if (hitX && hitY) {
+                        triggerGameOver("초고속 열차와 충돌했습니다!");
+                        return;
+                    }
+
+                    if ((t.dir === 1 && t.y > height + 100) || (t.dir === -1 && t.y + t.length < -100)) {
+                        trains.splice(i, 1);
+                    }
+                }
+
+            } else if (gameState === STATE.GRID_PHASE) {
+                bombs.forEach(b => {
+                    if (b.dropAnim < 1) b.dropAnim = Math.min(1, b.dropAnim + dt * 6);
+                });
+
+                if (bombWaveState === 'THROWING') {
+                    bombThrowTimer -= dt;
+                    if (bombThrowTimer <= 0) {
+                        const nextBomb = plannedBombs.shift();
+                        if (nextBomb) {
+                            bombs.push({ ...nextBomb, dropAnim: 0 });
+                            sfx.playBombThrow();
+                        }
+                        if (bombs.length < 4) {
+                            bombThrowTimer = 0.5;
+                        } else {
+                            bombWaveState = 'COUNTDOWN';
+                            allBombsExplodeTimer = 1.0;
+                        }
+                    }
+                } else if (bombWaveState === 'COUNTDOWN') {
+                    allBombsExplodeTimer -= dt;
+                    if (allBombsExplodeTimer <= 0) {
+                        bombWaveState = 'EXPLODING';
+                        bombExplosionTimer = 0.42;
+                        screenShake = 12;
+                        sfx.playExplosion();
+
+                        const isHit = bombs.some(b => b.r === player.gridR || b.c === player.gridC);
+                        if (isHit) {
+                            triggerGameOver("4×4 십자(+) 폭탄의 화염에 휩쓸렸습니다!");
+                            return;
+                        }
+                    }
+                } else if (bombWaveState === 'EXPLODING') {
+                    bombExplosionTimer -= dt;
+                    if (bombExplosionTimer <= 0) {
+                        bombWavesCompleted++;
+                        if (bombWavesCompleted >= BOMBS_PER_PHASE) {
+                            switchToHorizPhase();
+                            return;
+                        } else {
+                            startNextBombWave();
+                        }
+                    }
+                }
+
+            } else if (gameState === STATE.HORIZ_PHASE) {
+                if (phaseTimer >= HORIZ_PHASE_DURATION) {
+                    switchToTrainPhase();
+                    return;
+                }
+
+                for (let i = 0; i < 3; i++) {
+                    if (horizWarnings[i].time > 0) {
+                        horizWarnings[i].time = Math.max(0, horizWarnings[i].time - dt);
+                    }
+                }
+
+                if (trainSpawnDelayTimer > 0) {
+                    trainSpawnDelayTimer -= dt;
+                } else {
+                    horizSpawnCooldown -= dt;
+                    if (horizSpawnCooldown <= 0) {
+                        spawnHorizTrainWave();
+                    }
+                }
+
+                const { topMargin, rowH } = getHorizTrackBounds();
+                for (let i = horizTrains.length - 1; i >= 0; i--) {
+                    const t = horizTrains[i];
+                    t.x += t.dir * t.speed * dt;
+
+                    const ty = topMargin + rowH * t.row + rowH * 0.14;
+                    const th = rowH * 0.72;
+                    const hitX = player.x + player.radius * 0.65 > t.x && player.x - player.radius * 0.65 < t.x + t.length;
+                    const hitY = player.y + player.radius * 0.65 > ty && player.y - player.radius * 0.65 < ty + th;
+
+                    if (hitX && hitY) {
+                        triggerGameOver("가로 선로 열차와 충돌했습니다!");
+                        return;
+                    }
+
+                    if ((t.dir === 1 && t.x > width + 100) || (t.dir === -1 && t.x + t.length < -100)) {
+                        horizTrains.splice(i, 1);
+                    }
+                }
+
+                // 선로 밖 십자폭탄 2개 업데이트
+                outerBombs.forEach(b => {
+                    if (b.dropAnim < 1) b.dropAnim = Math.min(1, b.dropAnim + dt * 6);
+                });
+
+                if (outerBombState === 'THROWING') {
+                    outerBombTimer -= dt;
+                    if (outerBombTimer <= 0) {
+                        spawnOneOuterBomb(outerBombCount);
+                        outerBombCount++;
+                        if (outerBombCount < 2) {
+                            outerBombTimer = 0.5;
+                        } else {
+                            outerBombState = 'COUNTDOWN';
+                            outerBombTimer = 1.0;
+                        }
+                    }
+                } else if (outerBombState === 'COUNTDOWN') {
+                    outerBombTimer -= dt;
+                    if (outerBombTimer <= 0) {
+                        outerBombState = 'EXPLODING';
+                        outerBombTimer = 0.42;
+                        screenShake = 10;
+                        sfx.playExplosion();
+
+                        const beamHalfW = Math.max(20, width * 0.065);
+                        const hitByBeam = outerBombs.some(b => Math.abs(player.x - b.x) < beamHalfW + player.radius * 0.5);
+                        if (hitByBeam) {
+                            triggerGameOver("선로 밖 십자폭탄의 세로 화염에 맞았습니다!");
+                            return;
+                        }
+                    }
+                } else if (outerBombState === 'EXPLODING') {
+                    outerBombTimer -= dt;
+                    if (outerBombTimer <= 0) {
+                        startOuterBombWave();
+                    }
+                }
+            }
+
+            updateHUD();
+        }
+
+        // --- 렌더링 함수들 ---
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+
+            // 개발자 모드 무적 보호막
+            if (isDevMode) {
+                const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.1;
+                ctx.beginPath();
+                ctx.arc(0, 0, player.radius * 1.45 * pulse, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.stroke();
+            }
+
+            // 플레이어 본체
+            ctx.beginPath();
+            ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = isDevMode ? '#fbbf24' : '#38bdf8';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // 눈 디테일
+            ctx.fillStyle = '#09090b';
+            ctx.beginPath();
+            ctx.arc(-player.radius * 0.32, -player.radius * 0.12, player.radius * 0.16, 0, Math.PI * 2);
+            ctx.arc(player.radius * 0.32, -player.radius * 0.12, player.radius * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawBombIcon(x, y, radius, ratio, isExploding) {
+            ctx.save();
+            ctx.translate(x, y);
+            const scale = isExploding ? 1.25 : (1 + Math.sin(performance.now() * 0.025) * 0.08);
+            ctx.scale(scale, scale);
+
+            // 폭탄 몸체
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.fillStyle = isExploding ? '#ef4444' : '#18181b';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = isExploding ? '#fef08a' : '#f97316';
+            ctx.stroke();
+
+            // 십자(+) 마크
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-radius * 0.45, 0);
+            ctx.lineTo(radius * 0.45, 0);
+            ctx.moveTo(0, -radius * 0.45);
+            ctx.lineTo(0, radius * 0.45);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawTrainPhase() {
+            const laneW = width / 3;
+
+            // 3개 세로 선로 배경 및 침목
+            for (let i = 0; i < 3; i++) {
+                const lx = laneW * i;
+                ctx.fillStyle = i % 2 === 0 ? '#18181b' : '#1f1f23';
+                ctx.fillRect(lx, 0, laneW, height);
+
+                // 침목
+                ctx.fillStyle = '#27272a';
+                for (let y = 12; y < height; y += 28) {
+                    ctx.fillRect(lx + laneW * 0.16, y, laneW * 0.68, 6);
+                }
+
+                // 레일 철선
+                ctx.fillStyle = '#52525b';
+                ctx.fillRect(lx + laneW * 0.22, 0, 3, height);
+                ctx.fillRect(lx + laneW * 0.78 - 3, 0, 3, height);
+
+                // 경고 표시
+                const w = trackWarnings[i];
+                if (w.time > 0) {
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+                    ctx.fillRect(lx, 0, laneW, height);
+
+                    ctx.fillStyle = '#f87171';
+                    ctx.font = '900 14px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = 'center';
+                    const warnY = w.dir === 1 ? 34 : height - 22;
+                    const arrow = w.dir === 1 ? '▼ DANGER ▼' : '▲ DANGER ▲';
+                    ctx.fillText(arrow, lx + laneW / 2, warnY);
+                }
+            }
+
+            // 기차 렌더링
+            trains.forEach(t => {
+                const tx = laneW * t.lane + laneW * 0.14;
+                const tw = laneW * 0.72;
+
+                ctx.fillStyle = t.dir === 1 ? '#dc2626' : '#ea580c';
+                ctx.beginPath();
+                ctx.roundRect(tx, t.y, tw, t.length, 10);
+                ctx.fill();
+
+                ctx.strokeStyle = '#fca5a5';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 전조등
+                const headY = t.dir === 1 ? (t.y + t.length - 12) : (t.y + 12);
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(tx + tw * 0.28, headY, 5, 0, Math.PI * 2);
+                ctx.arc(tx + tw * 0.72, headY, 5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawGridPhase() {
+            const cellW = width / 4;
+            const cellH = height / 4;
+
+            // 4x4 모눈칸 격자
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const cx = c * cellW;
+                    const cy = r * cellH;
+                    ctx.fillStyle = (r + c) % 2 === 0 ? '#18181b' : '#202025';
+                    ctx.fillRect(cx, cy, cellW, cellH);
+
+                    ctx.strokeStyle = '#3f3f46';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(cx, cy, cellW, cellH);
+                }
+            }
+
+            // 폭발 시 십자(+) 화염 렌더링
+            if (bombWaveState === 'EXPLODING') {
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.78)';
+                bombs.forEach(b => {
+                    ctx.fillRect(0, b.r * cellH, width, cellH);
+                    ctx.fillRect(b.c * cellW, 0, cellW, height);
+                });
+                ctx.fillStyle = 'rgba(254, 240, 138, 0.65)';
+                bombs.forEach(b => {
+                    ctx.fillRect(0, b.r * cellH + cellH * 0.25, width, cellH * 0.5);
+                    ctx.fillRect(b.c * cellW + cellW * 0.25, 0, cellW * 0.5, height);
+                });
+            }
+
+            // 배치된 폭탄 아이콘 (위험 예고선 없음!)
+            bombs.forEach(b => {
+                const bx = b.c * cellW + cellW / 2;
+                const by = b.r * cellH + cellH / 2;
+                const rad = Math.min(cellW, cellH) * 0.28 * b.dropAnim;
+                drawBombIcon(bx, by, rad, 1, bombWaveState === 'EXPLODING');
+            });
+
+            // 카운트다운 표시
+            if (bombWaveState === 'COUNTDOWN') {
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = '900 22px "Black Han Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`BOOM IN ${Math.max(0, allBombsExplodeTimer).toFixed(2)}s`, width / 2, 34);
+            }
+        }
+
+        function drawHorizPhase() {
+            const { topMargin, trackAreaH, rowH } = getHorizTrackBounds();
+
+            // 상/하단 선로 밖 폭탄 투척 구역 배경
+            ctx.fillStyle = '#121215';
+            ctx.fillRect(0, 0, width, topMargin);
+            ctx.fillRect(0, topMargin + trackAreaH, width, height - (topMargin + trackAreaH));
+
+            // 가로 3개 선로
+            for (let i = 0; i < 3; i++) {
+                const ry = topMargin + rowH * i;
+                ctx.fillStyle = i % 2 === 0 ? '#18181b' : '#202025';
+                ctx.fillRect(0, ry, width, rowH);
+
+                // 세로 침목
+                ctx.fillStyle = '#27272a';
+                for (let x = 12; x < width; x += 28) {
+                    ctx.fillRect(x, ry + rowH * 0.16, 6, rowH * 0.68);
+                }
+
+                // 가로 레일 철선
+                ctx.fillStyle = '#52525b';
+                ctx.fillRect(0, ry + rowH * 0.22, width, 3);
+                ctx.fillRect(0, ry + rowH * 0.78 - 3, width, 3);
+
+                // 가로 기차 경고
+                const w = horizWarnings[i];
+                if (w.time > 0) {
+                    ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
+                    ctx.fillRect(0, ry, width, rowH);
+
+                    ctx.fillStyle = '#e879f9';
+                    ctx.font = '900 13px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = w.dir === 1 ? 'left' : 'right';
+                    const warnX = w.dir === 1 ? 14 : width - 14;
+                    ctx.fillText(w.dir === 1 ? '▶ TRAIN ▶' : '◀ TRAIN ◀', warnX, ry + rowH / 2 + 5);
+                }
+            }
+
+            // 가로 기차 렌더링
+            horizTrains.forEach(t => {
+                const ty = topMargin + rowH * t.row + rowH * 0.14;
+                const th = rowH * 0.72;
+
+                ctx.fillStyle = t.dir === 1 ? '#9333ea' : '#c026d3';
+                ctx.beginPath();
+                ctx.roundRect(t.x, ty, t.length, th, 10);
+                ctx.fill();
+
+                ctx.strokeStyle = '#f5d0fe';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                const headX = t.dir === 1 ? (t.x + t.length - 12) : (t.x + 12);
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(headX, ty + th * 0.28, 4.5, 0, Math.PI * 2);
+                ctx.arc(headX, ty + th * 0.72, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 선로 밖 십자폭탄 2개 폭발 화염 (세로 기둥 + 가로 바깥 구역)
+            if (outerBombState === 'EXPLODING') {
+                const beamHalfW = Math.max(20, width * 0.065);
+                outerBombs.forEach(b => {
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.75)';
+                    ctx.fillRect(b.x - beamHalfW, 0, beamHalfW * 2, height);
+                    ctx.fillRect(0, b.y - 18, width, 36);
+
+                    ctx.fillStyle = 'rgba(254, 240, 138, 0.6)';
+                    ctx.fillRect(b.x - beamHalfW * 0.45, 0, beamHalfW * 0.9, height);
+                });
+            }
+
+            // 선로 밖 십자폭탄 아이콘
+            outerBombs.forEach(b => {
+                drawBombIcon(b.x, b.y, 18 * b.dropAnim, 1, outerBombState === 'EXPLODING');
+            });
+        }
+
+        function render() {
+            ctx.save();
+            ctx.clearRect(0, 0, width, height);
+
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+            }
+
+            if (gameState === STATE.TRAIN_PHASE || gameState === STATE.MENU) {
+                drawTrainPhase();
+            } else if (gameState === STATE.GRID_PHASE) {
+                drawGridPhase();
+            } else if (gameState === STATE.HORIZ_PHASE) {
+                drawHorizPhase();
+            } else if (gameState === STATE.GAMEOVER) {
+                drawTrainPhase();
+            }
+
+            if (gameState !== STATE.MENU) {
+                drawPlayer();
+            }
+
+            // 2초 유예 카운트다운 표시
+            if (trainSpawnDelayTimer > 0 && (gameState === STATE.TRAIN_PHASE || gameState === STATE.HORIZ_PHASE)) {
+                ctx.fillStyle = 'rgba(9, 9, 11, 0.65)';
+                ctx.fillRect(width * 0.2, height * 0.42, width * 0.6, 54);
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(width * 0.2, height * 0.42, width * 0.6, 54);
+
+                ctx.fillStyle = '#fca5a5';
+                ctx.font = '900 18px "Noto Sans KR", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`열차 진입까지 ${trainSpawnDelayTimer.toFixed(1)}초`, width / 2, height * 0.42 + 34);
+            }
+
+            // 상단 안내 배너
+            if (bannerTimer > 0 && bannerText) {
+                ctx.fillStyle = 'rgba(24, 24, 27, 0.88)';
+                ctx.fillRect(12, 12, width - 24, 34);
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(12, 12, width - 24, 34);
+
+                ctx.fillStyle = '#fef3c7';
+                ctx.font = '700 12px "Noto Sans KR", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(bannerText, width / 2, 33);
+            }
+
+            ctx.restore();
+        }
+
+        function gameLoop(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+            lastTimestamp = timestamp;
+
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 360도 가상 원형 조이스틱 제어 ---
+        const joyBase = document.getElementById('joystick-base');
+        const joyKnob = document.getElementById('joystick-knob');
+        const maxJoyRadius = 34;
+
+        function updateJoystickFromEvent(clientX, clientY) {
+            const rect = joyBase.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > maxJoyRadius) {
+                dx = (dx / dist) * maxJoyRadius;
+                dy = (dy / dist) * maxJoyRadius;
+            }
+
+            joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joyInput.x = dx / maxJoyRadius;
+            joyInput.y = dy / maxJoyRadius;
+        }
+
+        function resetJoystick() {
+            joyInput.active = false;
+            joyInput.pointerId = null;
+            joyInput.x = 0;
+            joyInput.y = 0;
+            joyKnob.style.transform = 'translate(0px, 0px)';
+        }
+
+        joyBase.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            joyInput.active = true;
+            joyInput.pointerId = e.pointerId;
+            joyBase.setPointerCapture(e.pointerId);
+            updateJoystickFromEvent(e.clientX, e.clientY);
+        });
+
+        joyBase.addEventListener('pointermove', (e) => {
+            if (!joyInput.active || e.pointerId !== joyInput.pointerId) return;
+            e.preventDefault();
+            updateJoystickFromEvent(e.clientX, e.clientY);
+        });
+
+        joyBase.addEventListener('pointerup', (e) => {
+            if (e.pointerId === joyInput.pointerId) resetJoystick();
+        });
+        joyBase.addEventListener('pointercancel', (e) => {
+            if (e.pointerId === joyInput.pointerId) resetJoystick();
+        });
+
+        // --- 키보드 입력 제어 ---
+        window.addEventListener('keydown', (e) => {
+            keysPressed[e.code] = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            keysPressed[e.code] = false;
+        });
+
+        // --- 개발자 모드 (비밀번호 0702) 제어 ---
+        function updateDevButtonUI() {
+            if (isDevMode) {
+                devBtn.textContent = 'GOD ON';
+                devBtn.className = 'px-2 py-1.5 rounded-lg bg-amber-500 border border-amber-300 text-[10px] font-black text-zinc-950 tracking-wider transition cursor-pointer shadow-[0_0_12px_rgba(245,158,11,0.7)]';
+            } else if (devUnlocked) {
+                devBtn.textContent = 'GOD OFF';
+                devBtn.className = 'px-2 py-1.5 rounded-lg bg-zinc-800 border border-amber-500/50 text-[10px] font-black text-amber-400 tracking-wider transition cursor-pointer';
+            } else {
+                devBtn.textContent = 'DEV';
+                devBtn.className = 'px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[10px] font-black text-zinc-400 tracking-wider transition cursor-pointer';
+            }
+        }
+
+        devBtn.addEventListener('click', () => {
+            if (devUnlocked) {
+                isDevMode = !isDevMode;
+                updateDevButtonUI();
+                showBanner(isDevMode ? "개발자 무적 모드 활성화 (GOD MODE ON)" : "개발자 무적 모드 해제", 1.5);
+                return;
+            }
+            devErrorMsg.textContent = '';
+            devPassInput.value = '';
+            devModal.classList.remove('hidden');
+            setTimeout(() => devPassInput.focus(), 50);
+        });
+
+        devCancelBtn.addEventListener('click', () => {
+            devModal.classList.add('hidden');
+        });
+
+        function checkDevPassword() {
+            if (devPassInput.value.trim() === '0702') {
+                devUnlocked = true;
+                isDevMode = true;
+                devModal.classList.add('hidden');
+                updateDevButtonUI();
+                sfx.playPhaseChange();
+                showBanner("개발자 모드 인증 완료! 무적 상태가 활성화되었습니다.", 2.0);
+            } else {
+                devErrorMsg.textContent = '비밀번호가 일치하지 않습니다.';
+                devPassInput.value = '';
+                devPassInput.focus();
+            }
+        }
+
+        devConfirmBtn.addEventListener('click', checkDevPassword);
+        devPassInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') checkDevPassword();
+        });
+
+        // --- 게임 시작 버튼 & 윈도우 로드 초기화 ---
+        startBtn.addEventListener('click', startGame);
+
+        window.onload = function () {
+            resizeCanvas();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
